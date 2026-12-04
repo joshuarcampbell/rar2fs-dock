@@ -61,7 +61,7 @@ HTML
 folders=$(sed -n 's|^/view/||p' /tmp/mounts.expected 2>/dev/null)
 for name in $folders; do
   d="/view/$name"
-  if ls "$d" > /dev/null 2>&1; then st='<span class="badge ok">mounted</span>'; n=$(ls -1A "$d" 2>/dev/null | wc -l); elif mount-alive "$d"; then st='<span class="badge wait">no access</span>'; n='-'; else st='<span class="badge bad">stopped</span>'; n='-'; fi
+  if ls "$d" > /dev/null 2>&1; then st='<span class="badge ok">mounted</span>'; n=$(ls -1A "$d" 2>/dev/null | wc -l); elif LC_ALL=C ls "$d" 2>&1 | grep -q 'No such file' && mount-alive "$d"; then st='<span class="badge wait">source gone</span>'; n=0; elif mount-alive "$d"; then st='<span class="badge wait">no access</span>'; n='-'; else st='<span class="badge bad">stopped</span>'; n='-'; fi
   from=$(awk -v a="/sources/$name" '$5 == a || index($5, a "/") == 1 || index($5, a "@") == 1 {print $5}' /proc/self/mountinfo | sort -u |
     while IFS= read -r m; do
       rel=${m#/sources/$name}; rel=${rel#@*}

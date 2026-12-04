@@ -918,8 +918,9 @@ in the background pauses too.
 fast. While it runs, the page says *warming up*, with how many folders are ready and
 which are still going; reading from the drive can be slow until then. Each folder that
 finishes is noted under *Recent events*, with how long it took. A folder whose drive is
-disconnected (nothing to read) is shown as *drive missing* instead of being counted
-as finished. `status.json` has the same as `warmup` (`ready`, `total`, `warming`,
+disconnected (nothing to read anywhere on it) is shown as *drive missing* instead of being
+counted as finished. A folder that is simply empty, while other folders on the same drive
+still have files, counts as finished. `status.json` has the same as `warmup` (`ready`, `total`, `warming`,
 `missing`). rar2fs's own messages for each folder
 are kept in `/tmp/rar2fs-log/` in the container, for troubleshooting.
 
@@ -1477,7 +1478,10 @@ Every minute the container checks that every mount it made still answers - each
 folder, each layer underneath it, and the short-names view if that's on - and that the
 drive's server responds. `docker ps` shows `(healthy)` or `(unhealthy)` next to it,
 and the status page shows which check failed and marks that folder *stopped*. See
-[Automatic restart](#automatic-restart) for what happens next.
+[Automatic restart](#automatic-restart) for what happens next. An empty folder is fine,
+and so is a source folder that was deleted or renamed while the container runs: the page
+marks it *source gone* and the setup check says so, but it doesn't make the container
+unhealthy (put the folder back and restart to pick it up again).
 
 ### Archives inside archives (subtitles)
 

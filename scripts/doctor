@@ -46,7 +46,10 @@ while IFS="$TAB" read -r raw type; do
   path=$(printf '%s' "$raw" | sed 's/[\]040/ /g')
   total=$((total + 1))
   if [ "$type" = conf ]; then from=$path; shown=$path; else from=$(origin "$raw"); shown=${path#/sources/}; fi
-  if ! ls -A "$path" > /dev/null 2>&1; then
+  if LC_ALL=C ls -A "$path" 2>&1 > /dev/null | grep -q 'No such file'; then
+    wrong=$((wrong + 1))
+    say warn "$shown is gone" "$from was deleted or renamed after the container started, so this folder shows up empty. Put the folder back (it is picked up after: docker compose restart), or remove it from docker-compose.override.yml and run: docker compose up -d"
+  elif ! ls -A "$path" > /dev/null 2>&1; then
     wrong=$((wrong + 1))
     say bad "$shown can't be read" "The container is not allowed to look inside $from. For a network share, check that the NAS login (NAS_USER / NAS_PASS in .env) may read that folder. On a Linux host: the folder belongs to user id $(stat -c '%u' "$path" 2>/dev/null) (group $(stat -c '%g' "$path" 2>/dev/null)), and the container runs as user id $(id -u) (group $(id -g)). Make the container run as the folder's owner: put PUID=$(stat -c '%u' "$path" 2>/dev/null) and PGID=$(stat -c '%g' "$path" 2>/dev/null) in .env and run: docker compose up -d   (sudo sh linux/setup.sh --force works that out for all your folders)."
   elif [ -z "$(ls -A "$path" 2>/dev/null | head -1)" ]; then

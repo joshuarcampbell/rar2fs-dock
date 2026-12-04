@@ -15,8 +15,18 @@ LOGS=/tmp/rar2fs-log
 case " $RAR2FS_OPTS " in *" -o warmup"*|*",warmup"*) ;; *) exit 0 ;; esac
 [ -s /tmp/folders.state ] || exit 0
 now=$(date +%s)
+TAB=$(printf '\t')
 
-while IFS="$(printf '\t')" read -r name members; do
+# Every mount under the folders, with its drive (device) and whether it has anything in
+# it. Looked at once, so each folder can ask whether the rest of its drive is still there.
+scan=$(mktemp); trap 'rm -f "$scan"' EXIT
+cut -f2 /tmp/folders.state | tr ':' '\n' | while IFS= read -r s; do
+  [ -n "$s" ] && awk -v a="$s" '$2 == a || index($2, a "/") == 1 { print $1 "\t" $2 }' /proc/mounts
+done | sort -u | sed 's/\\040/ /g' | while IFS="$TAB" read -r dev m; do
+  if [ -n "$(timeout 10 ls -A "$m" 2>/dev/null | head -1)" ]; then echo "$dev$TAB$m${TAB}full"; else echo "$dev$TAB$m${TAB}empty"; fi
+done > "$scan"
+
+while IFS="$TAB" read -r name members; do
   # folders left out with NO_WARMUP have nothing to wait for
   case ",$(printf '%s' "${NO_WARMUP:-}" | tr -d ' ')," in *",$name,"*) continue ;; esac
   state=ready; took=0
@@ -34,10 +44,14 @@ while IFS="$(printf '\t')" read -r name members; do
     fi
   done
   # A drive that is missing (or that Docker shows as an empty folder after losing it)
-  # "finishes" its warm-up at once with nothing read - that is not ready.
+  # "finishes" its warm-up at once with nothing read - that is not ready. An empty (or
+  # deleted) folder on a drive whose other folders still have files is just empty: the
+  # drive is there, so it doesn't count.
   gone=$(printf '%s\n' "$members" | tr ':' '\n' | while IFS= read -r s; do
-    awk -v a="$s" '$2 == a || index($2, a "/") == 1 { print $2 }' /proc/mounts | sed 's/\\040/ /g' |
-      while IFS= read -r m; do [ -n "$(timeout 10 ls -A "$m" 2>/dev/null | head -1)" ] || echo "$m"; done
+    awk -F "$TAB" -v a="$s" '$3 == "empty" && ($2 == a || index($2, a "/") == 1) { print $1 "\t" $2 }' "$scan" |
+      while IFS="$TAB" read -r dev m; do
+        D=$dev awk -F "$TAB" '$1 == ENVIRON["D"] && $3 == "full" { found = 1 } END { exit !found }' "$scan" || echo "$m"
+      done
   done)
   [ -n "$gone" ] && state=missing
   printf '%s\t%s\t%s\n' "$name" "$state" "$took"
