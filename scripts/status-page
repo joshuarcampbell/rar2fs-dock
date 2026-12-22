@@ -41,12 +41,12 @@ $(cat /usr/local/bin/page.css)
 $(warmup-status > /tmp/warmup.now 2>/dev/null
   total=$(wc -l < /tmp/warmup.now); ready=$(grep -c "${TAB}ready$TAB" /tmp/warmup.now)
   warming=$(awk -F '\t' '$2 == "warming" { printf "%s%s", (n++ ? ", " : ""), $1 }' /tmp/warmup.now | esc)
-  missing=$(awk -F '\t' '$2 == "missing" { printf "%s%s", (n++ ? ", " : ""), $1 }' /tmp/warmup.now | esc)
+  missing=$(awk -F '\t' '$2 == "missing" { printf "%s%s", (n++ ? ", " : ""), ($4 != "" ? $4 : $1) }' /tmp/warmup.now | esc)
   if [ -n "$warming" ]; then
     echo "<p class=\"sub\"><span class=\"badge wait\">warming up</span> $ready of $total folders ready (still reading archive headers: $warming). Reading from the drive can be slow until this finishes.</p>"
   fi
   if [ -n "$missing" ]; then
-    echo "<p class=\"sub\"><span class=\"badge bad\">drive missing</span> Nothing to read in: $missing. Its drive seems disconnected; once it's back, the tray reconnects it (or run: rar2fs.ps1 recover).</p>"
+    echo "<p class=\"sub\"><span class=\"badge bad\">drive missing</span> Can't reach: $missing. Its drive seems disconnected; once it's back, the tray reconnects it (or run: rar2fs.ps1 recover).</p>"
   fi)
 <!--public <p class="sub"><a href="status.html">Log in</a> for search, reports and settings.</p> -->
 <!--public-all <p class="sub"><a href="status.html">Log in</a> to run reports and scans.</p> -->

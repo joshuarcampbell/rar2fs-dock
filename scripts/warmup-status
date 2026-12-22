@@ -4,6 +4,7 @@
 # finishes, reading from the drive can be slow, because it competes for the disk.
 #
 #   warmup-status            one line per folder:  <name> TAB ready|warming|missing TAB <seconds>
+#                            TAB <missing parts, e.g. "media/films/OTHER", when missing>
 #                            (seconds: how long it took, or has taken so far)
 #   warmup-status --events   also notes in the event log each folder that has finished
 #                            since the last call (run by monitor)
@@ -15,6 +16,12 @@ LOGS=/tmp/rar2fs-log
 case " $RAR2FS_OPTS " in *" -o warmup"*|*",warmup"*) ;; *) exit 0 ;; esac
 [ -s /tmp/folders.state ] || exit 0
 now=$(date +%s)
+
+# How Docker Desktop links a PC's folders into the container (9p on Windows; virtiofs or
+# fakeowner on a Mac). On a Linux host, folders are ordinary mounts and none of these.
+is_desktop_link() { case "$1" in 9p|virtiofs|fakeowner|grpcfuse|fuse.grpcfuse) return 0 ;; esac; return 1; }
+DESKTOP=0
+for t in $(awk '$2 ~ "^/sources/" { print $3 }' /proc/mounts); do is_desktop_link "$t" && DESKTOP=1; done
 
 while IFS="$(printf '\t')" read -r name members; do
   # folders left out with NO_WARMUP have nothing to wait for
@@ -33,14 +40,20 @@ while IFS="$(printf '\t')" read -r name members; do
       [ $((now - started)) -gt "$took" ] && took=$((now - started))
     fi
   done
-  # A drive that is missing (or that Docker shows as an empty folder after losing it)
-  # "finishes" its warm-up at once with nothing read - that is not ready.
+  # A drive that is missing "finishes" its warm-up at once with nothing read - that is
+  # not ready. Missing means: the folder can't be read at all, or (on Docker Desktop) it
+  # is no longer linked to the PC's drive but is a stand-in folder on Docker's own disk,
+  # which is what Docker leaves after losing a drive. A folder that is simply empty on
+  # its drive is fine. Each missing part is listed, relative to /sources.
   gone=$(printf '%s\n' "$members" | tr ':' '\n' | while IFS= read -r s; do
-    awk -v a="$s" '$2 == a || index($2, a "/") == 1 { print $2 }' /proc/mounts | sed 's/\\040/ /g' |
-      while IFS= read -r m; do [ -n "$(timeout 10 ls -A "$m" 2>/dev/null | head -1)" ] || echo "$m"; done
-  done)
+    awk -v a="$s" '$2 == a || index($2, a "/") == 1 { print $3 "\t" $2 }' /proc/mounts | sed 's/\\040/ /g' |
+      while IFS="$(printf '\t')" read -r type m; do
+        if ! timeout 10 ls "$m" > /dev/null 2>&1; then echo "${m#/sources/}"
+        elif [ "$DESKTOP" = 1 ] && ! is_desktop_link "$type"; then echo "${m#/sources/}"; fi
+      done
+  done | paste -sd, - | sed 's/,/, /g')
   [ -n "$gone" ] && state=missing
-  printf '%s\t%s\t%s\n' "$name" "$state" "$took"
+  printf '%s\t%s\t%s\t%s\n' "$name" "$state" "$took" "$gone"
 
   if [ "${1:-}" = "--events" ] && [ "$state" = ready ] && [ ! -f "$LOGS/$name.noted" ]; then
     touch "$LOGS/$name.noted"
